@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "foxkey"
-version = "0.2.0"
+version = "0.2.1"
 description = "Secure, dependency-light TOTP 2FA manager with zero footguns."
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.9"
 license = "MIT"
 dependencies = [
-    "cryptography>=42.0.0",
+    "cryptography>=44.0.0",
 ]
 
 [project.scripts]

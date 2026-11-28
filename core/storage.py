@@ -63,7 +63,10 @@ class Vault:
         if os.name == "posix":
             os.chmod(VAULT_PATH.parent, 0o700)
 
-        fd, tmp_path = tempfile.mkstemp(dir=VAULT_PATH.parent, prefix=".vault.", suffix=".tmp")
+        # Write through a symlinked vault (for example one kept in a synced folder) rather
+        # than replacing the link with a regular file.
+        destination = Path(os.path.realpath(VAULT_PATH))
+        fd, tmp_path = tempfile.mkstemp(dir=destination.parent, prefix=".vault.", suffix=".tmp")
         try:
             with os.fdopen(fd, "wb") as f:
                 f.write(salt + header_len_bytes + header_bytes + encrypted_data)
@@ -71,7 +74,7 @@ class Vault:
                 os.fsync(f.fileno())
             if os.name == "posix":
                 os.chmod(tmp_path, 0o600)
-            os.replace(tmp_path, VAULT_PATH)
+            os.replace(tmp_path, destination)
         except BaseException:
             if os.path.exists(tmp_path):
                 os.unlink(tmp_path)
