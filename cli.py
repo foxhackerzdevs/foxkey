@@ -12,7 +12,7 @@ import binascii
 from core.storage import Vault
 from core.totp import generate_totp
 
-VERSION = "0.2.1"  # keep in sync with pyproject.toml's [project].version
+VERSION = "0.2.2"  # keep in sync with pyproject.toml's [project].version
 
 def sanitize_and_validate_secret(secret_input: str) -> dict:
     """Returns {'secret': str, 'algorithm': str, 'digits': int, 'period': int}."""
