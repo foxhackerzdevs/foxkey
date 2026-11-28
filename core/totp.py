@@ -13,7 +13,7 @@ _ALGORITHMS = {
 
 def generate_totp(secret: str, time_step: int = 30, digits: int = 6, algorithm: str = "SHA1") -> str:
     """Generates an RFC 6238 TOTP token with clean base32 padding."""
-    clean_secret = secret.upper().replace(' ', '')
+    clean_secret = secret.upper().replace(' ', '').replace('-', '')
     missing_padding = len(clean_secret) % 8
     if missing_padding:
         clean_secret += '=' * (8 - missing_padding)

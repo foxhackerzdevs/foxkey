@@ -3,6 +3,7 @@ import json
 import os
 import struct
 import shutil
+import tempfile
 from pathlib import Path
 from cryptography.exceptions import InvalidTag
 from .crypto import derive_key, encrypt, decrypt, SALT_SIZE
@@ -59,7 +60,22 @@ class Vault:
         encrypted_data = encrypt(raw_json, key)
 
         VAULT_PATH.parent.mkdir(parents=True, exist_ok=True)
-        VAULT_PATH.write_bytes(salt + header_len_bytes + header_bytes + encrypted_data)
+        if os.name == "posix":
+            os.chmod(VAULT_PATH.parent, 0o700)
+
+        fd, tmp_path = tempfile.mkstemp(dir=VAULT_PATH.parent, prefix=".vault.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(salt + header_len_bytes + header_bytes + encrypted_data)
+                f.flush()
+                os.fsync(f.fileno())
+            if os.name == "posix":
+                os.chmod(tmp_path, 0o600)
+            os.replace(tmp_path, VAULT_PATH)
+        except BaseException:
+            if os.path.exists(tmp_path):
+                os.unlink(tmp_path)
+            raise
 
     def export_backup(self, backup_path: Path):
         """Simple secure export - just copy the encrypted vault."""
