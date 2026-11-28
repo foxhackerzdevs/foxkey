@@ -21,16 +21,16 @@ def derive_key(master_password: str, salt: bytes = None) -> tuple[bytes, bytes]:
     key = kdf.derive(master_password.encode('utf-8'))
     return key, salt
 
-def encrypt(data: bytes, key: bytes) -> bytes:
+def encrypt(data: bytes, key: bytes, aad: bytes | None = None) -> bytes:
     """Encrypts payload using ChaCha20Poly1305 AEAD."""
     nonce = os.urandom(NONCE_SIZE)
     cipher = ChaCha20Poly1305(key)
-    ciphertext = cipher.encrypt(nonce, data, None)
+    ciphertext = cipher.encrypt(nonce, data, aad)
     return nonce + ciphertext
 
-def decrypt(encrypted: bytes, key: bytes) -> bytes:
+def decrypt(encrypted: bytes, key: bytes, aad: bytes | None = None) -> bytes:
     """Decrypts payload using ChaCha20Poly1305 AEAD."""
     nonce = encrypted[:NONCE_SIZE]
     ciphertext = encrypted[NONCE_SIZE:]
     cipher = ChaCha20Poly1305(key)
-    return cipher.decrypt(nonce, ciphertext, None)
+    return cipher.decrypt(nonce, ciphertext, aad)

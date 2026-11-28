@@ -36,15 +36,22 @@ class Vault:
             raise ValueError("Corrupt vault file.")
 
         salt = payload[:SALT_SIZE]
-        header_len = struct.unpack('>I', payload[SALT_SIZE:SALT_SIZE+4])[0]
+        header_len_bytes = payload[SALT_SIZE:SALT_SIZE+4]
+        header_len = struct.unpack('>I', header_len_bytes)[0]
+        header_bytes = payload[SALT_SIZE + 4 : SALT_SIZE + 4 + header_len]
         encrypted_data = payload[SALT_SIZE + 4 + header_len:]
 
         if not encrypted_data:
             raise ValueError("Corrupt vault file: ciphertext block missing.")
 
+        aad = salt + header_len_bytes + header_bytes
         key, _ = derive_key(master_password, salt)
         try:
-            decrypted = decrypt(encrypted_data, key)
+            try:
+                decrypted = decrypt(encrypted_data, key, aad=aad)
+            except InvalidTag:
+                # Backwards compatibility for legacy vaults written before header AAD binding.
+                decrypted = decrypt(encrypted_data, key, aad=None)
             self.entries = json.loads(decrypted.decode('utf-8'))
             return True
         except InvalidTag:
@@ -55,9 +62,10 @@ class Vault:
         labels = list(self.entries.keys())
         header_bytes = json.dumps(labels).encode('utf-8')
         header_len_bytes = struct.pack('>I', len(header_bytes))
+        aad = salt + header_len_bytes + header_bytes
 
         raw_json = json.dumps(self.entries).encode('utf-8')
-        encrypted_data = encrypt(raw_json, key)
+        encrypted_data = encrypt(raw_json, key, aad=aad)
 
         VAULT_PATH.parent.mkdir(parents=True, exist_ok=True)
         if os.name == "posix":

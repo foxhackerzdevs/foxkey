@@ -127,6 +127,29 @@ class VaultTests(unittest.TestCase):
         self.path.write_bytes(bytes(data))
         self.assertFalse(storage.Vault().load("pw"))
 
+    def test_tampered_header_is_rejected(self):
+        self.vault.save("pw")
+        data = bytearray(self.path.read_bytes())
+        # Header starts right after 16-byte salt + 4-byte length prefix.
+        data[22] ^= 1
+        self.path.write_bytes(bytes(data))
+        self.assertFalse(storage.Vault().load("pw"))
+
+    def test_legacy_unauthenticated_header_vault_still_loads(self):
+        import json
+        from core import crypto
+
+        key, salt = crypto.derive_key("pw", None)
+        header_bytes = json.dumps(list(self.vault.entries.keys())).encode("utf-8")
+        header_len_bytes = struct.pack(">I", len(header_bytes))
+        encrypted_data = crypto.encrypt(json.dumps(self.vault.entries).encode("utf-8"), key, aad=None)
+        self.dir.mkdir()
+        self.path.write_bytes(salt + header_len_bytes + header_bytes + encrypted_data)
+
+        loaded = storage.Vault()
+        self.assertTrue(loaded.load("pw"))
+        self.assertEqual(loaded.entries, self.vault.entries)
+
     def test_corrupt_files_raise_a_clean_error(self):
         self.dir.mkdir()
         for data in (b"abc", bytes(16) + struct.pack(">I", 10 ** 6) + b"x"):
