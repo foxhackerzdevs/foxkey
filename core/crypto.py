@@ -1,5 +1,7 @@
 # core/crypto.py
 import os
+from typing import Optional
+
 from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 
@@ -21,14 +23,14 @@ def derive_key(master_password: str, salt: bytes = None) -> tuple[bytes, bytes]:
     key = kdf.derive(master_password.encode('utf-8'))
     return key, salt
 
-def encrypt(data: bytes, key: bytes, aad: bytes | None = None) -> bytes:
+def encrypt(data: bytes, key: bytes, aad: Optional[bytes] = None) -> bytes:
     """Encrypts payload using ChaCha20Poly1305 AEAD."""
     nonce = os.urandom(NONCE_SIZE)
     cipher = ChaCha20Poly1305(key)
     ciphertext = cipher.encrypt(nonce, data, aad)
     return nonce + ciphertext
 
-def decrypt(encrypted: bytes, key: bytes, aad: bytes | None = None) -> bytes:
+def decrypt(encrypted: bytes, key: bytes, aad: Optional[bytes] = None) -> bytes:
     """Decrypts payload using ChaCha20Poly1305 AEAD."""
     nonce = encrypted[:NONCE_SIZE]
     ciphertext = encrypted[NONCE_SIZE:]

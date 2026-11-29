@@ -150,12 +150,117 @@ class VaultTests(unittest.TestCase):
         self.assertTrue(loaded.load("pw"))
         self.assertEqual(loaded.entries, self.vault.entries)
 
+    def test_header_from_another_vault_is_rejected(self):
+        self.vault.save("pw")
+        mine = self.path.read_bytes()
+        other = storage.Vault()
+        other.entries = {"somewhere-else": {"secret": B32}}
+        other.save("pw")
+        theirs = self.path.read_bytes()
+        mine_header_end = 20 + struct.unpack(">I", mine[16:20])[0]
+        theirs_header_end = 20 + struct.unpack(">I", theirs[16:20])[0]
+        self.path.write_bytes(mine[:16] + theirs[16:theirs_header_end] + mine[mine_header_end:])
+        self.assertFalse(storage.Vault().load("pw"))
+
+    def test_any_single_byte_change_to_a_current_vault_is_rejected(self):
+        import hashlib
+
+        def fast_derive_key(master_password, salt=None):
+            # This test is about what the AEAD authenticates, not about Argon2id, so a quick
+            # deterministic stand-in keeps the byte-by-byte loop fast.
+            salt = salt if salt is not None else os.urandom(16)
+            return hashlib.sha256(salt + master_password.encode("utf-8")).digest(), salt
+
+        with mock.patch.object(storage, "derive_key", fast_derive_key):
+            self.vault.save("pw")
+            original = self.path.read_bytes()
+            self.assertTrue(storage.Vault().load("pw"))
+            for index in range(len(original)):
+                data = bytearray(original)
+                data[index] ^= 1
+                self.path.write_bytes(bytes(data))
+                try:
+                    accepted = storage.Vault().load("pw")
+                except ValueError:
+                    accepted = False
+                self.assertFalse(accepted, f"byte {index}")
+
+    def _write_legacy_vault(self, entries, labels=None):
+        import json
+        from core import crypto
+
+        key, salt = crypto.derive_key("pw", None)
+        header = json.dumps(list(entries) if labels is None else labels).encode("utf-8")
+        body = crypto.encrypt(json.dumps(entries).encode("utf-8"), key, aad=None)
+        self.dir.mkdir(exist_ok=True)
+        self.path.write_bytes(salt + struct.pack(">I", len(header)) + header + body)
+
+    def test_saving_upgrades_a_legacy_vault_to_the_authenticated_format(self):
+        self._write_legacy_vault(self.vault.entries)
+        loaded = storage.Vault()
+        self.assertTrue(loaded.load("pw"))
+        loaded.save("pw")
+
+        data = bytearray(self.path.read_bytes())
+        data[22] ^= 1  # inside the header
+        self.path.write_bytes(bytes(data))
+        self.assertFalse(storage.Vault().load("pw"))
+
+    def test_a_legacy_backup_can_be_imported(self):
+        self._write_legacy_vault(self.vault.entries)
+        backup = Path(self.tmp.name) / "legacy-backup.enc"
+        backup.write_bytes(self.path.read_bytes())
+        self.path.unlink()
+
+        target = storage.Vault()
+        target.import_backup(backup, "pw", "pw")
+
+        reloaded = storage.Vault()
+        self.assertTrue(reloaded.load("pw"))
+        self.assertEqual(reloaded.entries, self.vault.entries)
+
     def test_corrupt_files_raise_a_clean_error(self):
         self.dir.mkdir()
         for data in (b"abc", bytes(16) + struct.pack(">I", 10 ** 6) + b"x"):
             self.path.write_bytes(data)
             with self.assertRaises(ValueError):
                 storage.Vault().load("pw")
+
+
+class PythonFloorTests(unittest.TestCase):
+    def test_annotations_do_not_need_a_newer_python_than_pyproject_declares(self):
+        """`X | None` in an annotation is evaluated at import time and needs Python 3.10."""
+        import ast
+        import re
+
+        root = Path(__file__).resolve().parent.parent
+        floor = int(re.search(r'requires-python\s*=\s*">=\s*3\.(\d+)', (root / "pyproject.toml").read_text()).group(1))
+        if floor >= 10:
+            self.skipTest("the declared floor is Python 3.10 or newer")
+
+        offenders = []
+        for path in [*sorted(root.glob("core/*.py")), root / "cli.py", root / "foxkey.py"]:
+            if not path.exists():
+                continue
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            if any(
+                isinstance(node, ast.ImportFrom)
+                and node.module == "__future__"
+                and any(alias.name == "annotations" for alias in node.names)
+                for node in ast.walk(tree)
+            ):
+                continue
+            for node in ast.walk(tree):
+                annotations = []
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    arguments = node.args.posonlyargs + node.args.args + node.args.kwonlyargs
+                    annotations = [a.annotation for a in arguments if a.annotation] + ([node.returns] if node.returns else [])
+                elif isinstance(node, ast.AnnAssign):
+                    annotations = [node.annotation]
+                for annotation in annotations:
+                    if any(isinstance(sub, ast.BinOp) and isinstance(sub.op, ast.BitOr) for sub in ast.walk(annotation)):
+                        offenders.append(f"{path.name}:{annotation.lineno}")
+        self.assertEqual(offenders, [], "use Optional[...] / Union[...]: the declared floor is below Python 3.10")
 
 
 if __name__ == "__main__":

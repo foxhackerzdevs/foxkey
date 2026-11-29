@@ -50,6 +50,7 @@ foxkey change-password
 - The service secret (`add`'s second argument) is optional and prompted via `getpass` when omitted — same reasoning as the master password: passing it directly leaks it into shell history and `ps`. The positional form still works for scripted use.
 - `import` always re-encrypts the vault under its current live master password, even when restoring a backup that was encrypted under a different (e.g. older) password. Importing an old backup can never silently change your master password to match it.
 - Vault refuses weak operations
+- The vault's label list is authenticated together with the encrypted data (since 0.2.2), so editing the file without the master password makes it fail to open. Vaults saved by 0.2.2 or later cannot be opened by older versions. Older vaults still open, and are upgraded the next time the vault is saved (`add`, `remove`, `change-password`, `import`); until then their label list is not authenticated.
 - Clipboard cleared after token lifetime
 
 ---

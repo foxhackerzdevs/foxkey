@@ -12,7 +12,7 @@ import binascii
 from core.storage import Vault
 from core.totp import generate_totp
 
-VERSION = "0.2.2"  # keep in sync with pyproject.toml's [project].version
+VERSION = "0.2.3"  # keep in sync with pyproject.toml's [project].version
 
 def sanitize_and_validate_secret(secret_input: str) -> dict:
     """Returns {'secret': str, 'algorithm': str, 'digits': int, 'period': int}."""
@@ -150,7 +150,11 @@ def main():
     # Prompt for current password first to unlock entries database
     password = getpass.getpass("Master Password: ")
     if not vault.load(password):
-        print("Error: Invalid master password.", file=sys.stderr)
+        print(
+            "Error: Invalid master password, or the vault file has been modified or was "
+            "written by an incompatible foxkey version.",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     if args.cmd == "add":
